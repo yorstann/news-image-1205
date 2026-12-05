@@ -248,9 +248,10 @@ def sc_bitcoin(d, x, y, w):
     d.rectangle([x, y, x + w, y + 52], fill=NAVY)
     d.ellipse([x + 18, y + 8, x + 58, y + 48], fill=GOLD)
     d.text((x + 38, y + 28), "B", font=T["huge"], fill=NAVY, anchor="mm")
-    # short label, kept left of the status pill; bars below it
+    # short label, kept left of the status pill; bars kept short so
+    # their tops stay well below the label (no overlap with the text)
     d.text((x + 70, y + 6), "under $50k", font=T["mid"], fill="white")
-    bars = [34, 28, 30, 20, 14]
+    bars = [20, 17, 18, 13, 9]
     bx = x + 70
     for i, bh in enumerate(bars):
         d.rectangle([bx + i * 16, y + 48 - bh, bx + i * 16 + 10, y + 48],
@@ -418,7 +419,9 @@ def sc_stadium(d, x, y, w):
               outline=(60, 60, 60))
     d.polygon([(bx, by - 4), (bx + 4, by - 1), (bx + 2, by + 4),
                (bx - 2, by + 4), (bx - 4, by - 1)], fill=(30, 30, 30))
-    d.text((x + 30, y + 2), "12:30 UTC", font=T["sm"], fill=GOLD)
+    # no text in the stands band: the 12:30 UTC kickoff is already in
+    # the summary below, and a label up here sat too close to the top
+    # edge and read as clipped.
 
 
 SCENES = {
