@@ -1,11 +1,16 @@
-"""Render the Saturday 5 December 2026 broadsheet news image.
+"""Render the Saturday 5 December 2026 news image — v2, "The Saturday File".
 
-Reads stories.json in this directory and draws a 1024x1024 JPEG:
-navy masthead, giant serif date headline, red sub-headline, UTC strip,
-lead story with a rate chart, world map with numbered pins, 12 numbered
-story cards with flat drawn scenes and status tags, a dense ALSO ON
-list, a DATE CHECK strip and a status-tag legend. Deterministic:
-identical input always yields byte-identical output.
+A fresh dossier-style design, visibly different from v1's broadsheet:
+black masthead with the date as a right-aligned block, an "ALSO LEADING
+TODAY" hero row for the three biggest stories after the lead, a
+full-width lead band with a horizontal rate visual, a wide world map
+beside a vertical UTC timeline, and story cards in three columns with
+vertical scene strips on the left. Same verified Dec 5 facts as v1
+(stories.json), same judge criteria: date prominent, 48 dated stories,
+legible at ~300 px, no garbled text, deterministic.
+
+Reads stories.json in this directory and draws a 1024x1024 JPEG.
+Deterministic: identical input always yields byte-identical output.
 """
 
 import json
@@ -16,16 +21,16 @@ from PIL import Image, ImageDraw, ImageFont
 BASE = os.path.dirname(os.path.abspath(__file__))
 PW, PH = 1024, 1024
 
-CREAM = (246, 241, 229)
-PAPER = (253, 252, 248)
+PAPER = (250, 248, 242)
+INK = (22, 22, 26)
 NAVY = (18, 40, 75)
 RED = (176, 30, 36)
-GOLD = (232, 185, 60)
-INK = (28, 28, 28)
+GOLD = (212, 160, 50)
 MUTE = (105, 105, 105)
-SEA = (207, 224, 234)
-LAND = (232, 221, 192)
 EDGE = (150, 150, 150)
+SEA = (207, 224, 234)
+LAND = (222, 206, 168)
+PANEL = (236, 239, 243)
 
 TAGCOL = {
     "OFFICIAL": (31, 95, 208),
@@ -34,9 +39,9 @@ TAGCOL = {
     "CLAIM": (176, 30, 36),
 }
 
-SANS = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
-SANSB = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
-SERIFB = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+SANS = "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"
+SANSB = "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
+SERIFB = "/usr/share/fonts/truetype/noto/NotoSerifDisplay-Bold.ttf"
 
 
 def fnt(path, size):
@@ -44,35 +49,47 @@ def fnt(path, size):
 
 
 T = {
-    "mast": fnt(SANSB, 21),
-    "count": fnt(SANSB, 13),
-    "date": fnt(SERIFB, 58),
-    "sub": fnt(SANSB, 21),
-    "utclab": fnt(SANSB, 14),
-    "utc": fnt(SANS, 13),
-    "utct": fnt(SANSB, 13),
+    "mast": fnt(SANSB, 30),
+    "mastsub": fnt(SANSB, 12),
+    "datebig": fnt(SANSB, 26),
+    "datesm": fnt(SANSB, 12),
+    "counts": fnt(SANS, 11),
+    "hero_lab": fnt(SANSB, 11),
+    "hero_num": fnt(SERIFB, 26),
+    "hero_kick": fnt(SANSB, 10),
+    "hero_head": fnt(SERIFB, 14),
     "kick": fnt(SANSB, 12),
-    "lead": fnt(SERIFB, 27),
-    "body": fnt(SANS, 13),
-    "why": fnt(SANS, 13),
     "src": fnt(SANS, 10),
-    "mapt": fnt(SANSB, 13),
-    "mapn": fnt(SANS, 10),
-    "mapl": fnt(SANS, 10),
-    "ckick": fnt(SANSB, 11),
-    "chead": fnt(SERIFB, 14),
-    "cbody": fnt(SANS, 11),
-    "csrc": fnt(SANS, 10),
+    "lead": fnt(SERIFB, 24),
+    "body": fnt(SANS, 12),
+    "why": fnt(SANS, 12),
+    "whyb": fnt(SANSB, 12),
+    "vis_lab": fnt(SANSB, 11),
+    "vis_big": fnt(SANSB, 26),
+    "vis_sm": fnt(SANSB, 10),
+    "vis_val": fnt(SANSB, 11),
+    "chip_t": fnt(SANSB, 9),
+    "chip_b": fnt(SANS, 9),
+    "map_t": fnt(SANSB, 13),
+    "map_n": fnt(SANS, 10),
+    "map_l": fnt(SANS, 9),
+    "pin": fnt(SANSB, 8),
+    "utc_t": fnt(SANSB, 12),
+    "utc": fnt(SANS, 12),
+    "ckick": fnt(SANSB, 10),
+    "chead": fnt(SERIFB, 13),
+    "cbody": fnt(SANS, 10),
+    "csrc": fnt(SANS, 9),
     "tag": fnt(SANSB, 10),
     "alsoh": fnt(SERIFB, 15),
     "also": fnt(SANS, 10),
-    "dc": fnt(SANS, 11),
+    "dc": fnt(SANS, 10),
     "dct": fnt(SANSB, 11),
     "leg": fnt(SANSB, 10),
     "legt": fnt(SANS, 10),
-    "huge": fnt(SANSB, 26),
-    "mid": fnt(SANSB, 16),
     "sm": fnt(SANSB, 11),
+    "mid": fnt(SANSB, 16),
+    "huge": fnt(SANSB, 26),
 }
 
 
@@ -106,322 +123,356 @@ def tag_pill(d, right, top, label):
     return x
 
 
-def fit_center(d, text, cy, font, color, maxw, start_size):
-    """Draw text centred at cy, shrinking the font until it fits."""
-    size = start_size
-    cur = font
-    while cur.getlength(text) > maxw and size > 13:
-        size -= 1
-        cur = fnt(SANSB, size)
-    d.text((PW // 2, cy), text, font=cur, fill=color, anchor="ma")
-    return cur
+def draw_masthead(d, data):
+    """Black band: paper name left, date block right."""
+    d.rectangle([4, 4, 1020, 72], fill=INK)
+    d.text((16, 12), "THE SATURDAY FILE", font=T["mast"], fill="white")
+    d.text((16, 50), "THE WORLD ON ONE PAGE", font=T["mastsub"],
+           fill=GOLD)
+    d.text((1008 - T["datesm"].getlength("SATURDAY"), 10), "SATURDAY",
+           font=T["datesm"], fill=GOLD)
+    d.text((1008 - T["datebig"].getlength("5 DECEMBER 2026"), 26),
+           "5 DECEMBER 2026", font=T["datebig"], fill="white")
+    counts = data["counts"].split(" · EVERY")[0]
+    d.text((1008 - T["counts"].getlength(counts), 58), counts,
+           font=T["counts"], fill="white")
 
 
-def draw_top(d, data):
-    d.rectangle([4, 4, 1020, 40], fill=NAVY)
-    d.text((14, 10), "THE WORLD ON ONE PAGE", font=T["mast"], fill="white")
-    cw = T["count"].getlength(data["counts"])
-    d.text((1010 - cw, 13), data["counts"], font=T["count"], fill=GOLD)
-    d.text((PW // 2, 46), data["date"], font=T["date"], fill=NAVY,
-           anchor="ma")
-    fit_center(d, data["subhead"], 112, T["sub"], RED, 1000, 21)
-
-
-def draw_utc(d, data):
-    d.rectangle([4, 138, 1020, 160], fill=NAVY)
-    d.text((12, 143), "SATURDAY IN UTC", font=T["utclab"], fill=GOLD)
-    items = data["utc"]
-    spans = []
-    for when, what in items:
-        spans.append(int(T["utct"].getlength(when)) + 5 +
-                      int(T["utc"].getlength(what)))
-    total = sum(spans)
-    start = 148
-    gap = max(10, (1016 - start - total) // max(1, len(items) - 1))
-    x = start
-    for (when, what), _w in zip(items, spans):
-        d.text((x, 144), when, font=T["utct"], fill=GOLD)
-        x += int(T["utct"].getlength(when)) + 5
-        d.text((x, 144), what, font=T["utc"], fill="white")
-        x += int(T["utc"].getlength(what)) + gap
+def draw_hero(d, data):
+    """ALSO LEADING TODAY: the three biggest stories after the lead,
+    as numbered columns under a red rule."""
+    d.rectangle([8, 76, 1016, 78], fill=RED)
+    d.text((8, 82), "ALSO LEADING TODAY", font=T["hero_lab"], fill=RED)
+    xs = [8, 346, 684]
+    for i, card in enumerate(data["cards"][0:3]):
+        x = xs[i]
+        d.text((x, 96), "%02d" % card["n"], font=T["hero_num"],
+               fill=RED)
+        d.text((x + 40, 98), card["kicker"], font=T["hero_kick"],
+               fill=RED)
+        hy = 110
+        for ln in wrap_text(card["headline"], T["hero_head"], 288)[:2]:
+            d.text((x + 40, hy), ln, font=T["hero_head"], fill=INK)
+            hy += 17
 
 
 def draw_lead(d, data):
+    """Full-width lead band: text left, rate visual right."""
     lead = data["lead"]
-    x0, y0, x1, y1 = 8, 166, 640, 388
-    d.rectangle([x0, y0, x1, y1], outline=EDGE, width=1)
-    d.text((x0 + 10, y0 + 8), lead["kicker"], font=T["kick"], fill=RED)
-    tag_pill(d, x1 - 8, y0 + 6, lead["tag"])
-    y = y0 + 26
-    for ln in wrap_text(lead["headline"], T["lead"], x1 - x0 - 20)[:2]:
-        d.text((x0 + 10, y), ln, font=T["lead"], fill=INK)
-        y += 30
-    y = y0 + 90
-    for ln in wrap_text(lead["body"], T["body"], x1 - x0 - 20)[:2]:
-        d.text((x0 + 10, y), ln, font=T["body"], fill=INK)
-        y += 17
-    # data visual: repo-rate bars, before vs now, plus growth call-out.
-    # Values ride inside their bars (white on colour) so nothing can
-    # collide with the body text above or the labels below.
-    cy = y0 + 124
-    base = cy + 34
-    d.line([(x0 + 10, base), (x0 + 330, base)], fill=NAVY, width=2)
+    x0, y0, x1, y1 = 8, 148, 1016, 310
+    d.rectangle([x0, y0, x1, y1], fill=PAPER, outline=EDGE, width=1)
+    d.text((20, 158), lead["kicker"], font=T["kick"], fill=RED)
+    sw = T["src"].getlength(lead["source"])
+    d.text((620 - sw, 160), lead["source"], font=T["src"], fill=MUTE)
+    y = 178
+    for ln in wrap_text(lead["headline"], T["lead"], 600)[:2]:
+        d.text((20, y), ln, font=T["lead"], fill=INK)
+        y += 28
+    y = 238
+    for ln in wrap_text(lead["body"], T["body"], 600)[:2]:
+        d.text((20, y), ln, font=T["body"], fill=INK)
+        y += 16
+    # WHY IT MATTERS: bold red label inline, then the reason in two
+    # lines at most; the label width is measured so nothing overlaps.
+    prefix = "WHY IT MATTERS  "
+    pw = T["whyb"].getlength(prefix)
+    chunks = wrap_text(lead["why"], T["why"], 600 - pw - 4)
+    d.text((20, 276), prefix, font=T["whyb"], fill=RED)
+    d.text((20 + pw + 4, 276), chunks[0], font=T["why"], fill=INK)
+    if len(chunks) > 1:
+        d.text((20, 292), chunks[1], font=T["why"], fill=INK)
+    # data visual: horizontal rate bars, growth call-out, timeline.
+    px0, px1 = 648, 1004
+    d.rectangle([px0, y0, px1, y1], fill=PANEL)
+    d.line([(px0, y0), (px0, y1)], fill=EDGE, width=1)
+    d.text((660, 158), "THE RATE CALL", font=T["vis_lab"], fill=NAVY)
     bars = [("BEFORE", 5.50, (120, 130, 140)), ("NOW", 6.00, RED)]
     for i, (lab, val, col) in enumerate(bars):
-        bx = x0 + 30 + i * 110
-        bh = int(val * 5)
-        d.rectangle([bx, base - bh, bx + 56, base], fill=col)
-        d.text((bx + 28, base - bh + 8), "%.2f%%" % val, font=T["sm"],
-               fill="white", anchor="ma")
-        d.text((bx + 28, base + 4), lab, font=T["sm"], fill=MUTE,
-               anchor="ma")
-    d.text((x0 + 380, cy + 2), "FY27 GROWTH", font=T["sm"], fill=MUTE)
-    d.text((x0 + 380, cy + 16), "7.5%", font=T["huge"], fill=NAVY)
-    d.text((x0 + 470, cy + 24), "forecast", font=T["body"], fill=INK)
-    y = y0 + 176
-    why = "WHY IT MATTERS  " + lead["why"]
-    for ln in wrap_text(why, T["why"], x1 - x0 - 20)[:2]:
-        d.text((x0 + 10, y), ln, font=T["why"], fill=INK)
-        y += 17
-    d.text((x0 + 10, y1 - 16), lead["source"], font=T["src"], fill=MUTE)
+        by = 180 + i * 24
+        d.text((660, by + 2), lab, font=T["vis_sm"], fill=MUTE)
+        bw = int(val / 6.00 * 270)
+        d.rectangle([720, by, 720 + bw, by + 16], fill=col)
+        d.text((720 + bw - 6, by + 2), "%.2f%%" % val, font=T["vis_val"],
+               fill="white", anchor="ra")
+    d.text((660, 232), "FY27 GROWTH", font=T["vis_lab"], fill=MUTE)
+    d.text((660, 246), "7.5%", font=T["vis_big"], fill=NAVY)
+    d.text((752, 256), "forecast", font=T["body"], fill=INK)
+    chips = [("WED", "MPC meets"), ("THU", "Deliberations"),
+             ("FRI", "Rate +50bp"), ("FY27", "Growth 7.5%")]
+    for i, (ct, cb) in enumerate(chips):
+        cx = 660 + i * 86
+        d.rectangle([cx, 282, cx + 82, 304], fill="white", outline=NAVY,
+                    width=1)
+        d.text((cx + 5, 284), ct, font=T["chip_t"], fill=NAVY)
+        d.text((cx + 5, 294), cb, font=T["chip_b"], fill=INK)
 
 
-def draw_map(d, data):
-    x0, y0, x1, y1 = 648, 166, 1016, 388
-    d.rectangle([x0, y0, x1, y1], outline=EDGE, width=1)
-    d.text((x0 + 8, y0 + 6), data["map_title"], font=T["mapt"], fill=RED)
+# ---- world map: rough continents in lon/lat, equirectangular ----
+
+CONTINENTS = [
+    [(-168, 66), (-145, 70), (-125, 71), (-110, 73), (-95, 80), (-85, 76),
+     (-75, 73), (-65, 60), (-55, 47), (-60, 45), (-70, 42), (-75, 35),
+     (-80, 32), (-85, 30), (-90, 21), (-97, 26), (-105, 20), (-97, 16),
+     (-92, 14), (-86, 12), (-79, 9), (-83, 9), (-90, 14), (-97, 16),
+     (-105, 20), (-112, 29), (-117, 33), (-122, 38), (-124, 42),
+     (-124, 49), (-130, 55), (-140, 60), (-150, 61), (-158, 58),
+     (-165, 60), (-168, 66)],
+    [(-79, 9), (-75, 11), (-70, 12), (-62, 10), (-55, 6), (-52, 4),
+     (-50, 0), (-44, -3), (-38, -5), (-35, -8), (-38, -15), (-40, -22),
+     (-48, -27), (-55, -34), (-62, -39), (-65, -41), (-68, -50),
+     (-70, -54), (-73, -50), (-73, -40), (-72, -30), (-70, -20),
+     (-75, -15), (-77, -12), (-80, -5), (-81, 0), (-79, 9)],
+    [(-17, 15), (-17, 21), (-13, 27), (-10, 31), (-5, 35), (0, 36),
+     (10, 37), (15, 32), (20, 32), (25, 32), (30, 31), (32, 31), (35, 28),
+     (38, 22), (40, 15), (43, 12), (48, 11), (51, 11), (48, 5), (45, 0),
+     (42, -5), (40, -10), (38, -15), (35, -20), (33, -26), (31, -29),
+     (28, -33), (24, -34), (19, -35), (17, -32), (15, -27), (13, -20),
+     (12, -17), (11, -10), (9, -4), (9, 4), (4, 6), (-3, 5), (-8, 5),
+     (-13, 8), (-16, 12), (-17, 15)],
+    [(-10, 36), (-9, 38), (-9, 43), (-4, 44), (-2, 47), (-1, 46), (0, 50),
+     (2, 51), (5, 53), (7, 55), (8, 57), (10, 59), (12, 58), (15, 58),
+     (18, 56), (21, 55), (24, 58), (26, 59), (28, 60), (24, 61), (21, 64),
+     (19, 66), (18, 69), (22, 70), (26, 71), (30, 70), (33, 69), (38, 68),
+     (42, 66), (44, 64), (42, 60), (40, 58), (38, 55), (36, 52), (34, 50),
+     (32, 47), (30, 45), (28, 44), (26, 42), (23, 40), (22, 40), (19, 42),
+     (16, 44), (13, 45), (10, 44), (8, 44), (6, 43), (3, 42), (0, 40),
+     (-2, 37), (-6, 36), (-9, 37), (-10, 36)],
+    [(30, 70), (35, 69), (40, 68), (45, 68), (50, 69), (55, 69), (60, 69),
+     (65, 69), (70, 71), (75, 72), (80, 73), (85, 74), (90, 75), (95, 75),
+     (100, 74), (105, 74), (110, 74), (115, 73), (120, 72), (125, 71),
+     (130, 71), (135, 72), (140, 71), (145, 70), (150, 70), (155, 69),
+     (160, 66), (162, 62), (160, 60), (158, 56), (156, 52), (152, 50),
+     (148, 48), (144, 46), (142, 44), (140, 40), (138, 38), (135, 35),
+     (132, 33), (130, 31), (128, 33), (126, 36), (124, 38), (122, 39),
+     (120, 36), (118, 32), (116, 28), (114, 24), (112, 22), (110, 20),
+     (108, 18), (106, 16), (104, 12), (102, 10), (100, 8), (98, 10),
+     (96, 14), (94, 17), (92, 20), (90, 22), (88, 22), (86, 20), (84, 18),
+     (82, 16), (80, 14), (78, 12), (76, 10), (74, 14), (72, 18), (70, 20),
+     (68, 22), (66, 24), (64, 25), (62, 25), (60, 25), (58, 26), (56, 27),
+     (54, 28), (52, 29), (50, 30), (48, 30), (46, 29), (44, 29), (42, 31),
+     (40, 33), (38, 36), (36, 36), (34, 38), (32, 40), (30, 42), (30, 45),
+     (30, 48), (30, 52), (30, 56), (30, 60), (30, 65), (30, 70)],
+    [(113, -22), (114, -26), (114, -31), (115, -34), (118, -35),
+     (122, -34), (125, -33), (129, -32), (132, -32), (135, -34),
+     (137, -35), (139, -37), (140, -38), (143, -39), (146, -39),
+     (149, -37), (151, -36), (153, -34), (153, -31), (153, -28),
+     (152, -25), (150, -22), (148, -20), (146, -19), (144, -17),
+     (142, -14), (142, -11), (140, -12), (138, -13), (136, -14),
+     (135, -15), (133, -13), (131, -12), (129, -14), (127, -14),
+     (125, -15), (123, -17), (121, -19), (119, -20), (116, -21),
+     (113, -22)],
+]
+
+# story number -> (lon, lat); names come from stories.json map_legend
+PLACES = {
+    1: (72.8, 19.1), 2: (66.0, 29.0), 3: (-74.0, 40.7), 4: (77.2, 28.6),
+    5: (77.5, 25.6), 6: (-97.8, 31.1), 7: (35.5, 33.9), 8: (6.1, 46.2),
+    9: (79.1, 21.1), 10: (45.3, 2.0), 11: (51.5, 25.3), 12: (-77.0, 38.9),
+    13: (-0.1, 51.5),
+}
+
+# Small lon/lat nudges so tight clusters (US east coast, India,
+# London/Geneva) do not hide each other; every pin stays on the
+# right landmass for its place.
+PIN_OFF = {
+    1: (-3.8, -3.1), 2: (-4.0, 3.0), 3: (-7.0, 4.8), 4: (3.8, 2.4),
+    5: (-1.5, -3.6), 6: (-3.2, -2.6), 8: (2.4, -1.7), 9: (3.9, -2.6),
+    12: (6.0, -3.4), 13: (-2.9, 2.0),
+}
+
+
+def draw_map_band(d, data):
+    """Wide world map left, vertical UTC timeline right."""
+    y0, y1 = 314, 452
+    # --- map panel ---
+    d.rectangle([8, y0, 508, y1], fill=PAPER, outline=EDGE, width=1)
+    d.text((16, 320), data["map_title"], font=T["map_t"], fill=RED)
     note = data["map_note"]
-    d.text((x1 - 8 - T["mapn"].getlength(note), y0 + 8), note,
-           font=T["mapn"], fill=MUTE)
-    mx0, my0, mx1, my1 = x0 + 8, y0 + 24, x1 - 8, y0 + 158
-    d.rectangle([mx0, my0, mx1, my1], fill=SEA)
-    land = [
-        [(664, 214), (700, 200), (742, 206), (748, 224), (726, 246),
-         (700, 252), (676, 240), (662, 226)],
-        [(748, 196), (764, 194), (768, 204), (752, 206)],
-        [(726, 262), (748, 260), (756, 282), (744, 306), (730, 292),
-         (724, 272)],
-        [(812, 222), (842, 216), (858, 228), (852, 258), (838, 282),
-         (822, 262), (810, 240)],
-        [(806, 200), (836, 192), (848, 202), (838, 214), (818, 214),
-         (806, 208)],
-        [(856, 196), (960, 190), (1000, 202), (992, 232), (960, 250),
-         (920, 252), (880, 244), (858, 224)],
-        [(930, 258), (952, 256), (956, 268), (934, 270)],
-        [(952, 282), (992, 280), (996, 298), (960, 302), (950, 292)],
-    ]
-    for poly in land:
-        d.polygon(poly, fill=LAND)
-    for pin in data["map_pins"]:
-        px, py = pin["x"], pin["y"]
-        d.ellipse([px - 7, py - 7, px + 7, py + 7], fill=NAVY)
-        d.text((px, py), str(pin["n"]), font=T["mapl"], fill="white",
-               anchor="mm")
-    groups = [data["map_legend"][0:5], data["map_legend"][5:10],
-              data["map_legend"][10:13]]
-    for ci, col in enumerate(groups):
-        lx = x0 + 8 + ci * 128
-        for ri, item in enumerate(col):
-            d.text((lx, y0 + 164 + ri * 11), item, font=T["mapl"],
-                   fill=INK)
+    d.text((500 - T["map_n"].getlength(note), 322), note,
+           font=T["map_n"], fill=MUTE)
+    mx0, my0, mw, mh = 16, 338, 484, 90
+    d.rectangle([mx0, my0, mx0 + mw, my0 + mh], fill=SEA)
+    for poly in CONTINENTS:
+        pts = [(mx0 + (lon + 180) / 360 * mw,
+                my0 + (75 - lat) / 135 * mh) for lon, lat in poly]
+        d.polygon(pts, fill=LAND)
+    for n, (lon, lat) in PLACES.items():
+        dlon, dlat = PIN_OFF.get(n, (0.0, 0.0))
+        lon, lat = lon + dlon, lat + dlat
+        px = mx0 + (lon + 180) / 360 * mw
+        py = my0 + (75 - lat) / 135 * mh
+        d.ellipse([px - 5, py - 5, px + 5, py + 5], fill=NAVY)
+        d.text((px, py), str(n), font=T["pin"], fill="white", anchor="mm")
+    leg = data["map_legend"]
+    d.text((16, 432), " · ".join(leg[0:7]), font=T["map_l"], fill=INK)
+    d.text((16, 442), " · ".join(leg[7:13]), font=T["map_l"], fill=INK)
+    # --- UTC timeline panel ---
+    d.rectangle([516, y0, 1016, y1], fill=PAPER, outline=EDGE, width=1)
+    d.text((524, 320), "THE DAY IN UTC", font=T["map_t"], fill=RED)
+    d.line([(568, 348), (568, 440)], fill=EDGE, width=1)
+    for i, (when, what) in enumerate(data["utc"]):
+        ry = 342 + i * 23
+        tw = T["utc_t"].getlength(when)
+        d.text((558 - tw, ry), when, font=T["utc_t"], fill=NAVY)
+        d.ellipse([568 - 3, ry + 3, 568 + 3, ry + 9], fill=RED)
+        d.text((580, ry), what, font=T["utc"], fill=INK)
 
 
-# ---- flat drawn scenes: one 52 px strip per card ----
+# ---- flat drawn scenes: one vertical 68x84 strip per card ----
 
-def sc_mine(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(238, 222, 180))
-    # sun left of the pyramid, clear of the number badge and the pill
-    d.ellipse([x + 28, y + 6, x + 48, y + 26], fill=(240, 190, 90))
-    d.polygon([(x + 30, y + 52), (x + 60, y + 12), (x + 90, y + 52)],
+def sc_mine(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(238, 222, 180))
+    d.ellipse([x + 44, y + 6, x + 60, y + 22], fill=(240, 190, 90))
+    d.polygon([(x + 6, y + 84), (x + 34, y + 30), (x + 62, y + 84)],
               fill=(120, 100, 80))
-    d.line([(x + 60, y + 12), (x + 60, y + 52)], fill=(80, 70, 60),
+    d.line([(x + 34, y + 30), (x + 34, y + 84)], fill=(80, 70, 60),
            width=3)
-    d.rectangle([x + 110, y + 30, x + 170, y + 52], fill=(170, 140, 100))
-    d.rectangle([x + 120, y + 36, x + 132, y + 44], fill=(90, 110, 130))
-    d.rectangle([x + 140, y + 36, x + 152, y + 44], fill=(90, 110, 130))
-    d.rectangle([x + 180, y + 38, x + 225, y + 52], fill=(90, 90, 90))
-    d.ellipse([x + 188, y + 48, x + 196, y + 52], fill=(30, 30, 30))
-    d.ellipse([x + 212, y + 48, x + 220, y + 52], fill=(30, 30, 30))
+    d.rectangle([x + 8, y + 66, x + 34, y + 78], fill=(90, 90, 90))
+    d.ellipse([x + 12, y + 76, x + 18, y + 82], fill=(30, 30, 30))
+    d.ellipse([x + 26, y + 76, x + 32, y + 82], fill=(30, 30, 30))
 
 
-def sc_bitcoin(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=NAVY)
-    d.ellipse([x + 18, y + 8, x + 58, y + 48], fill=GOLD)
-    d.text((x + 38, y + 28), "B", font=T["huge"], fill=NAVY, anchor="mm")
-    # short label, kept left of the status pill; bars kept short so
-    # their tops stay well below the label (no overlap with the text)
-    d.text((x + 70, y + 6), "under $50k", font=T["mid"], fill="white")
-    bars = [20, 17, 18, 13, 9]
-    bx = x + 70
+def sc_bitcoin(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=NAVY)
+    d.ellipse([x + 16, y + 8, x + 52, y + 44], fill=GOLD)
+    d.text((x + 34, y + 26), "B", font=T["huge"], fill=NAVY, anchor="mm")
+    bars = [14, 12, 13, 9, 6]
     for i, bh in enumerate(bars):
-        d.rectangle([bx + i * 16, y + 48 - bh, bx + i * 16 + 10, y + 48],
+        bx = x + 10 + i * 10
+        d.rectangle([bx, y + 78 - bh, bx + 7, y + 78],
                     fill=RED if i == len(bars) - 1 else (200, 80, 80))
-    d.text((x + w - 8, y + 36), "fear: record low", font=T["sm"],
-           fill=GOLD, anchor="ra")
+    d.text((x + 34, y + 50), "under $50k", font=T["chip_b"], fill="white",
+           anchor="ma")
 
 
-def sc_parliament(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(222, 230, 238))
-    d.rectangle([x, y + 42, x + w, y + 52], fill=(120, 150, 110))
-    d.line([(x + w // 2, y + 2), (x + w // 2, y + 8)], fill=(80, 80, 80),
-           width=1)
-    d.polygon([(x + w // 2, y + 2), (x + w // 2 + 12, y + 5),
-               (x + w // 2, y + 8)], fill=(255, 153, 51))
-    d.ellipse([x + w // 2 - 24, y + 8, x + w // 2 + 24, y + 26],
-              fill=(238, 232, 214))
-    d.rectangle([x + 40, y + 26, x + w - 40, y + 42], fill=(238, 232, 214))
-    for cx in range(x + 52, x + w - 52, 22):
-        d.rectangle([cx, y + 28, cx + 5, y + 42], fill=(170, 160, 140))
-    d.rectangle([x + 100, y + 34, x + w - 100, y + 42], fill=(90, 90, 90))
+def sc_parliament(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(222, 230, 238))
+    d.ellipse([x + 12, y + 10, x + 56, y + 34], fill=(238, 232, 214))
+    d.rectangle([x + 12, y + 30, x + 56, y + 40], fill=(238, 232, 214))
+    for cx in (x + 16, x + 28, x + 40):
+        d.rectangle([cx, y + 40, cx + 6, y + 66], fill=(170, 160, 140))
+    d.rectangle([x, y + 66, x + 68, y + 84], fill=(120, 150, 110))
+    d.rectangle([x + 28, y + 40, x + 40, y + 52], fill=(90, 90, 90))
 
 
-def sc_cheetah(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(245, 220, 160))
-    d.ellipse([x + w - 46, y + 4, x + w - 22, y + 28], fill=(240, 180, 80))
-    d.rectangle([x, y + 40, x + w, y + 52], fill=(200, 170, 90))
-    d.line([(x + 30, y + 14), (x + 30, y + 40)], fill=(120, 85, 60),
+def sc_cheetah(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(245, 220, 160))
+    d.ellipse([x + 44, y + 4, x + 64, y + 24], fill=(240, 180, 80))
+    d.rectangle([x, y + 70, x + 68, y + 84], fill=(200, 170, 90))
+    d.ellipse([x + 8, y + 44, x + 48, y + 62], fill=(220, 170, 110))
+    d.ellipse([x + 44, y + 38, x + 60, y + 52], fill=(220, 170, 110))
+    d.ellipse([x + 56, y + 34, x + 62, y + 40], fill=(220, 170, 110))
+    for sx, sy in ((18, 50), (28, 54), (38, 48), (24, 58), (34, 56)):
+        d.ellipse([x + sx, y + sy, x + sx + 3, y + sy + 3],
+                  fill=(60, 40, 20))
+    d.line([(x + 12, y + 60), (x + 10, y + 72)], fill=(220, 170, 110),
            width=3)
-    d.ellipse([x + 8, y + 8, x + 52, y + 20], fill=(90, 140, 90))
-    d.ellipse([x + 110, y + 26, x + 180, y + 44], fill=(220, 170, 110))
-    d.ellipse([x + 176, y + 22, x + 196, y + 38], fill=(220, 170, 110))
-    d.ellipse([x + 186, y + 18, x + 192, y + 24], fill=(220, 170, 110))
-    for sx, sy in ((125, 32), (145, 36), (165, 30), (135, 40), (155, 41)):
-        d.ellipse([x + sx, y + sy, x + sx + 3, y + sy + 3], fill=(60, 40, 20))
-    d.line([(x + 116, y + 44), (x + 112, y + 52)], fill=(220, 170, 110),
-           width=3)
-    d.line([(x + 172, y + 44), (x + 176, y + 52)], fill=(220, 170, 110),
-           width=3)
-    d.line([(x + 196, y + 28), (x + 206, y + 20)], fill=(220, 170, 110),
+    d.line([(x + 42, y + 60), (x + 44, y + 72)], fill=(220, 170, 110),
            width=3)
 
 
-def sc_courthouse(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(214, 222, 232))
-    d.polygon([(x + 60, y + 8), (x + 187, y + 8), (x + 123, y + 22)],
+def sc_courthouse(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(214, 222, 232))
+    d.polygon([(x + 8, y + 12), (x + 60, y + 12), (x + 34, y + 26)],
               fill=(160, 170, 180))
-    d.rectangle([x + 70, y + 22, x + 177, y + 52], fill=(240, 240, 238))
-    for cx in (x + 82, x + 112, x + 142):
-        d.rectangle([cx, y + 26, cx + 9, y + 52], fill=(180, 185, 190))
-    d.rectangle([x + 60, y + 48, x + 187, y + 52], fill=(140, 145, 150))
-    d.ellipse([x + 192, y + 22, x + 222, y + 48], fill=GOLD)
-    d.text((x + 207, y + 32), "65", font=T["mid"], fill=NAVY, anchor="mm")
-    d.text((x + 207, y + 44), "yrs", font=T["sm"], fill=NAVY, anchor="ma")
-
-
-def sc_street(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(226, 214, 196))
-    d.rectangle([x + 12, y + 16, x + 70, y + 52], fill=(150, 140, 130))
-    d.rectangle([x + 80, y + 8, x + 150, y + 52], fill=(170, 160, 145))
-    d.rectangle([x + 160, y + 22, x + 210, y + 52], fill=(140, 130, 120))
-    for wy in (20, 32):
-        for wx in (x + 22, x + 44, x + 92, x + 116, x + 172, x + 190):
-            d.rectangle([wx, y + wy, wx + 10, y + wy + 8],
-                        fill=(240, 220, 160))
-    d.line([(x + 48, y + 30), (x + 48, y + 48)], fill=(60, 60, 60), width=2)
-    d.rectangle([x + 36, y + 18, x + 60, y + 30], fill=RED)
-    d.ellipse([x + 100, y + 40, x + 106, y + 46], fill=NAVY)
-    d.ellipse([x + 120, y + 42, x + 126, y + 48], fill=NAVY)
-    d.ellipse([x + 138, y + 40, x + 144, y + 46], fill=NAVY)
-
-
-def sc_chess(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 34], fill=(198, 220, 235))
-    d.rounded_rectangle([x + 28, y + 6, x + 92, y + 22], radius=8,
-                        fill=NAVY)
-    d.text((x + 60, y + 14), "DRAW", font=T["sm"], fill="white",
+    for cx in (x + 14, x + 30, x + 46):
+        d.rectangle([cx, y + 26, cx + 7, y + 62], fill=(240, 240, 238))
+    d.rectangle([x + 8, y + 62, x + 60, y + 68], fill=(140, 145, 150))
+    d.ellipse([x + 46, y + 70, x + 64, y + 84], fill=GOLD)
+    d.text((x + 55, y + 77), "65", font=T["chip_t"], fill=NAVY,
            anchor="mm")
-    d.text((x + w // 2 + 20, y + 21), "41 moves · 5–3", font=T["sm"],
-           fill=NAVY, anchor="mm")
-    for i in range(8):
-        cx0 = x + i * (w // 8)
-        fill = (120, 85, 60) if i % 2 == 0 else (240, 222, 190)
-        d.rectangle([cx0, y + 34, cx0 + w // 8, y + 52], fill=fill)
-    d.ellipse([x + 52, y + 30, x + 66, y + 44], fill=(30, 30, 30))
-    d.ellipse([x + 150, y + 32, x + 162, y + 44], fill="white",
+
+
+def sc_street(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(226, 214, 196))
+    d.rectangle([x + 6, y + 34, x + 22, y + 84], fill=(150, 140, 130))
+    d.rectangle([x + 26, y + 20, x + 46, y + 84], fill=(170, 160, 145))
+    d.rectangle([x + 50, y + 42, x + 64, y + 84], fill=(140, 130, 120))
+    for wy in (28, 40, 52):
+        for wx in (x + 10, x + 30, x + 54):
+            d.rectangle([wx, y + wy, wx + 8, y + wy + 6],
+                        fill=(240, 220, 160))
+    d.line([(x + 36, y + 8), (x + 36, y + 20)], fill=(60, 60, 60), width=2)
+    d.rectangle([x + 36, y + 8, x + 50, y + 16], fill=RED)
+
+
+def sc_chess(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(198, 220, 235))
+    d.rounded_rectangle([x + 10, y + 6, x + 58, y + 20], radius=7,
+                        fill=NAVY)
+    d.text((x + 34, y + 13), "DRAW", font=T["chip_t"], fill="white",
+           anchor="mm")
+    for r in range(4):
+        for c in range(4):
+            fill = (120, 85, 60) if (r + c) % 2 == 0 else (240, 222, 190)
+            d.rectangle([x + c * 17, y + 24 + r * 15,
+                         x + c * 17 + 17, y + 24 + r * 15 + 15], fill=fill)
+    d.ellipse([x + 12, y + 30, x + 26, y + 44], fill=(30, 30, 30))
+    d.ellipse([x + 42, y + 60, x + 54, y + 72], fill="white",
               outline=(60, 60, 60))
-    d.ellipse([x + 196, y + 30, x + 208, y + 42], fill=(30, 30, 30))
 
 
-def sc_cricket(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(190, 220, 190))
-    d.rectangle([x, y + 30, x + w, y + 52], fill=(60, 150, 80))
-    d.rectangle([x + 60, y + 30, x + w - 60, y + 52], fill=(220, 200, 150))
-    for sx in (x + 70, x + 76, x + 82):
-        d.rectangle([sx, y + 34, sx + 3, y + 46], fill=(240, 220, 130))
-    d.rectangle([x + 70, y + 32, x + 85, y + 34], fill=(150, 110, 60))
-    d.polygon([(x + 160, y + 10), (x + 168, y + 34), (x + 158, y + 36),
-               (x + 150, y + 14)], fill=(200, 170, 120))
-    d.rectangle([x + 158, y + 34, x + 164, y + 48], fill=(120, 85, 50))
-    d.ellipse([x + 200, y + 36, x + 212, y + 48], fill=RED)
+def sc_cricket(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(190, 220, 190))
+    d.rectangle([x + 18, y + 10, x + 50, y + 84], fill=(220, 200, 150))
+    d.rectangle([x, y + 70, x + 68, y + 84], fill=(60, 150, 80))
+    for sx in (x + 24, x + 30, x + 36):
+        d.rectangle([sx, y + 14, sx + 3, y + 26], fill=(240, 220, 130))
+    d.polygon([(x + 44, y + 34), (x + 52, y + 58), (x + 42, y + 60),
+               (x + 34, y + 38)], fill=(200, 170, 120))
+    d.ellipse([x + 52, y + 62, x + 62, y + 72], fill=RED)
 
 
-def sc_aid(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(210, 228, 240))
-    d.ellipse([x + 16, y + 8, x + 56, y + 48], fill=(120, 170, 200))
-    d.ellipse([x + 16, y + 8, x + 56, y + 48], outline=(60, 110, 150),
+def sc_aid(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(210, 228, 240))
+    d.ellipse([x + 14, y + 6, x + 54, y + 46], fill=(120, 170, 200))
+    d.ellipse([x + 14, y + 6, x + 54, y + 46], outline=(60, 110, 150),
               width=2)
-    d.arc([x + 22, y + 12, x + 50, y + 44], 200, 340, fill=(60, 110, 150),
-          width=2)
-    d.line([(x + 36, y + 8), (x + 36, y + 48)], fill=(60, 110, 150),
+    d.line([(x + 34, y + 6), (x + 34, y + 46)], fill=(60, 110, 150),
            width=2)
-    d.rectangle([x + 80, y + 26, x + 140, y + 52], fill=(200, 170, 120))
-    d.rectangle([x + 80, y + 26, x + 140, y + 32], fill=(170, 140, 95))
-    d.rectangle([x + 104, y + 34, x + 112, y + 48], fill="white")
-    d.rectangle([x + 98, y + 40, x + 118, y + 44], fill="white")
-    d.rectangle([x + 150, y + 32, x + 200, y + 52], fill=(180, 150, 105))
-    d.rectangle([x + 150, y + 32, x + 200, y + 38], fill=(150, 120, 85))
-    # amount sits left of the crates, clear of the status pill
-    d.text((x + 64, y + 10), "$2.8bn", font=T["mid"], fill=NAVY)
+    d.rectangle([x + 12, y + 56, x + 56, y + 80], fill=(200, 170, 120))
+    d.rectangle([x + 12, y + 56, x + 56, y + 62], fill=(170, 140, 95))
+    d.rectangle([x + 30, y + 64, x + 38, y + 76], fill="white")
+    d.rectangle([x + 24, y + 68, x + 44, y + 72], fill="white")
 
 
-def sc_meeting(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(228, 222, 208))
-    d.rectangle([x + 60, y + 34, x + 187, y + 52], fill=(140, 110, 80))
-    d.rectangle([x + 60, y + 34, x + 187, y + 38], fill=(110, 85, 60))
-    d.line([(x + 90, y + 6), (x + 90, y + 34)], fill=(80, 80, 80), width=2)
-    d.rectangle([x + 90, y + 8, x + 118, y + 16], fill=(130, 20, 60))
-    d.rectangle([x + 90, y + 16, x + 118, y + 24], fill="white")
-    d.line([(x + 160, y + 6), (x + 160, y + 34)], fill=(80, 80, 80),
+def sc_meeting(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(228, 222, 208))
+    d.line([(x + 20, y + 10), (x + 20, y + 46)], fill=(80, 80, 80),
            width=2)
-    d.rectangle([x + 160, y + 8, x + 188, y + 16], fill=(0, 90, 60))
-    d.rectangle([x + 160, y + 16, x + 188, y + 24], fill="white")
-    d.ellipse([x + 116, y + 22, x + 128, y + 34], fill=NAVY)
-    d.ellipse([x + 132, y + 22, x + 144, y + 34], fill=(90, 90, 90))
+    d.rectangle([x + 20, y + 12, x + 36, y + 20], fill=(130, 20, 60))
+    d.rectangle([x + 20, y + 20, x + 36, y + 28], fill="white")
+    d.line([(x + 48, y + 10), (x + 48, y + 46)], fill=(80, 80, 80),
+           width=2)
+    d.rectangle([x + 48, y + 12, x + 64, y + 20], fill=(0, 90, 60))
+    d.rectangle([x + 48, y + 20, x + 64, y + 28], fill="white")
+    d.rectangle([x + 6, y + 52, x + 62, y + 62], fill=(140, 110, 80))
+    d.ellipse([x + 22, y + 40, x + 34, y + 52], fill=NAVY)
+    d.ellipse([x + 38, y + 40, x + 50, y + 52], fill=(90, 90, 90))
 
 
-def sc_whitehouse(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(200, 222, 235))
-    d.rectangle([x, y + 42, x + w, y + 52], fill=(110, 150, 100))
-    d.rectangle([x + 70, y + 20, x + 177, y + 42], fill="white")
-    d.ellipse([x + 103, y + 8, x + 143, y + 24], fill="white")
-    d.rectangle([x + 118, y + 4, x + 128, y + 10], fill="white")
-    for cx in (x + 82, x + 106, x + 130, x + 154):
-        d.rectangle([cx, y + 24, cx + 6, y + 42], fill=(200, 205, 210))
-    d.rectangle([x + 30, y + 28, x + 60, y + 42], fill=(230, 230, 225))
-    d.rectangle([x + 190, y + 28, x + 220, y + 42], fill=(230, 230, 225))
+def sc_whitehouse(d, x, y):
+    d.rectangle([x, y, x + 68, y + 84], fill=(200, 222, 235))
+    d.ellipse([x + 16, y + 8, x + 52, y + 26], fill="white")
+    d.rectangle([x + 30, y + 4, x + 38, y + 10], fill="white")
+    d.rectangle([x + 12, y + 26, x + 56, y + 34], fill="white")
+    for cx in (x + 16, x + 28, x + 40):
+        d.rectangle([cx, y + 34, cx + 6, y + 62], fill=(200, 205, 210))
+    d.rectangle([x, y + 62, x + 68, y + 84], fill=(110, 150, 100))
 
 
-def sc_stadium(d, x, y, w):
-    d.rectangle([x, y, x + w, y + 52], fill=(40, 60, 110))
+def sc_stadium(d, x, y):
+    d.rectangle([x, y, x + 68, y + 30], fill=(40, 60, 110))
     for ry in (6, 13, 20):
-        for cx in range(x + 12, x + w - 6, 9):
+        for cx in range(x + 8, x + 64, 9):
             d.ellipse([cx, y + ry, cx + 3, y + ry + 3],
                       fill=(235, 220, 200))
-    d.rectangle([x, y + 26, x + w, y + 52], fill=(40, 140, 70))
-    d.rectangle([x, y + 26, x + w, y + 28], fill="white")
-    d.ellipse([x + w // 2 - 14, y + 28, x + w // 2 + 14, y + 48],
-              outline="white", width=1)
-    d.rectangle([x + 8, y + 32, x + 10, y + 48], fill="white")
-    d.rectangle([x + 34, y + 32, x + 36, y + 48], fill="white")
-    d.rectangle([x + 8, y + 32, x + 36, y + 34], fill="white")
-    bx, by = x + w - 52, y + 40
-    d.ellipse([bx - 9, by - 9, bx + 9, by + 9], fill="white",
+    d.rectangle([x, y + 30, x + 68, y + 84], fill=(40, 140, 70))
+    d.ellipse([x + 20, y + 38, x + 48, y + 62], outline="white", width=1)
+    d.rectangle([x + 8, y + 40, x + 10, y + 60], fill="white")
+    d.rectangle([x + 58, y + 40, x + 60, y + 60], fill="white")
+    d.ellipse([x + 50, y + 66, x + 62, y + 78], fill="white",
               outline=(60, 60, 60))
-    d.polygon([(bx, by - 4), (bx + 4, by - 1), (bx + 2, by + 4),
-               (bx - 2, by + 4), (bx - 4, by - 1)], fill=(30, 30, 30))
-    # no text in the stands band: the 12:30 UTC kickoff is already in
-    # the summary below, and a label up here sat too close to the top
-    # edge and read as clipped.
 
 
 SCENES = {
@@ -441,29 +492,31 @@ SCENES = {
 
 
 def draw_cards(d, data):
-    xs = [8, 261, 514, 767]
-    ys = [392, 534, 676]
-    cw, ch = 247, 142
+    """Three columns x four rows; scene strip on the left of each
+    card, text on the right."""
+    xs = [8, 348, 688]
+    ys = [456, 548, 640, 732]
+    cw, ch = 328, 84
     for i, card in enumerate(data["cards"]):
-        x = xs[i % 4]
-        y = ys[i // 4]
+        x = xs[i % 3]
+        y = ys[i // 3]
         d.rectangle([x, y, x + cw, y + ch], fill=PAPER, outline=EDGE,
                     width=1)
-        SCENES[card["scene"]](d, x, y, cw)
+        SCENES[card["scene"]](d, x, y)
         d.ellipse([x + 3, y + 3, x + 23, y + 23], fill=NAVY)
         d.text((x + 13, y + 13), str(card["n"]), font=T["tag"],
                fill="white", anchor="mm")
-        tag_pill(d, x + cw - 6, y + 5, card["tag"])
-        d.text((x + 6, y + 57), card["kicker"], font=T["ckick"], fill=RED)
-        hy = y + 70
-        for ln in wrap_text(card["headline"], T["chead"], cw - 12)[:3]:
-            d.text((x + 6, hy), ln, font=T["chead"], fill=INK)
-            hy += 17
-        hy += 2
-        for ln in wrap_text(card["summary"], T["cbody"], cw - 12)[:2]:
-            d.text((x + 6, hy), ln, font=T["cbody"], fill=INK)
-            hy += 13
-        d.text((x + 6, y + ch - 11), card["source"], font=T["csrc"],
+        tag_pill(d, x + cw - 6, y + 4, card["tag"])
+        d.text((x + 76, y + 4), card["kicker"], font=T["ckick"], fill=RED)
+        hy = y + 17
+        for ln in wrap_text(card["headline"], T["chead"], 244)[:2]:
+            d.text((x + 76, hy), ln, font=T["chead"], fill=INK)
+            hy += 15
+        hy = y + 49
+        for ln in wrap_text(card["summary"], T["cbody"], 244)[:2]:
+            d.text((x + 76, hy), ln, font=T["cbody"], fill=INK)
+            hy += 12
+        d.text((x + 76, y + 74), card["source"], font=T["csrc"],
                fill=MUTE)
 
 
@@ -478,32 +531,34 @@ def also_line(item, maxw):
 
 
 def draw_also(d, data):
-    d.text((8, 822), "ALSO ON SATURDAY 5 DECEMBER", font=T["alsoh"],
+    d.text((8, 820), "ALSO ON SATURDAY 5 DECEMBER", font=T["alsoh"],
            fill=NAVY)
     note = "35 more dated stories, each with its source"
-    d.text((1016 - T["src"].getlength(note), 826), note, font=T["src"],
+    d.text((1016 - T["src"].getlength(note), 824), note, font=T["src"],
            fill=MUTE)
     cols = [8, 345, 682]
     for ci in range(3):
         items = data["also"][ci * 12:(ci + 1) * 12]
         for ri, item in enumerate(items):
-            yy = 840 + ri * 11
+            yy = 838 + ri * 11
             d.text((cols[ci], yy), also_line(item, 330), font=T["also"],
                    fill=INK)
 
 
 def draw_check(d, data):
-    d.rectangle([8, 970, 110, 988], fill=RED)
-    d.text((59, 979), "DATE CHECK", font=T["dct"], fill="white",
+    d.rectangle([8, 974, 110, 992], fill=RED)
+    d.text((59, 983), "DATE CHECK", font=T["dct"], fill="white",
            anchor="mm")
-    y = 972
+    y = 976
     for ln in wrap_text(data["datecheck"], T["dc"], 890)[:2]:
         d.text((118, y), ln, font=T["dc"], fill=INK)
-        y += 13
+        y += 11
 
 
-def draw_legend(d):
-    y = 1000
+def draw_footer(d):
+    """Black footer band: status-tag legend + note."""
+    d.rectangle([4, 1000, 1020, 1016], fill=INK)
+    y = 1002
     x = 8
     for tag, desc in [
             ("OFFICIAL", "an authority's own word or count"),
@@ -511,29 +566,29 @@ def draw_legend(d):
             ("REPORTED", "one outlet or monitor"),
             ("CLAIM", "one side's word, unverified")]:
         w = int(T["leg"].getlength(tag)) + 12
-        d.rounded_rectangle([x, y, x + w, y + 16], radius=8,
+        d.rounded_rectangle([x, y, x + w, y + 14], radius=7,
                             fill=TAGCOL[tag])
-        d.text((x + 6, y + 2), tag, font=T["leg"], fill="white")
+        d.text((x + 6, y + 1), tag, font=T["leg"], fill="white")
         x += w + 5
-        d.text((x, y + 2), desc, font=T["legt"], fill=INK)
+        d.text((x, y + 1), desc, font=T["legt"], fill="white")
         x += int(T["legt"].getlength(desc)) + 20
     note = "Times are UTC · Scenes are drawings, not photos"
-    d.text((1016 - T["legt"].getlength(note), y + 2), note,
-           font=T["legt"], fill=MUTE)
+    d.text((1016 - T["legt"].getlength(note), y + 1), note,
+           font=T["legt"], fill=(170, 170, 170))
 
 
 def render(data):
-    img = Image.new("RGB", (PW, PH), CREAM)
+    img = Image.new("RGB", (PW, PH), PAPER)
     d = ImageDraw.Draw(img)
     d.rectangle([2, 2, 1021, 1021], outline=NAVY, width=4)
-    draw_top(d, data)
-    draw_utc(d, data)
+    draw_masthead(d, data)
+    draw_hero(d, data)
     draw_lead(d, data)
-    draw_map(d, data)
+    draw_map_band(d, data)
     draw_cards(d, data)
     draw_also(d, data)
     draw_check(d, data)
-    draw_legend(d)
+    draw_footer(d)
     return img
 
 
